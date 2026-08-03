@@ -1,6 +1,6 @@
 """Notes API — agent'ların üzerinde çalıştığı örnek uygulama."""
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel
 
 app = FastAPI(title="Notes API")
@@ -41,8 +41,14 @@ def create_note(data: NoteIn) -> Note:
 
 
 @app.get("/notes")
-def list_notes() -> list[Note]:
-    return list(_notes.values())
+def list_notes(
+    q: str | None = Query(default=None, description="Başlıkta aranacak metin"),
+) -> list[Note]:
+    notes = list(_notes.values())
+    if q is None:
+        return notes
+    needle = q.lower()
+    return [note for note in notes if needle in note.title.lower()]
 
 
 @app.get("/notes/{note_id}")
