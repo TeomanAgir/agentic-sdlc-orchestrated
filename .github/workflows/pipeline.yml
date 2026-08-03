@@ -201,7 +201,7 @@ jobs:
   merge_gate:
     needs: [implement, review]
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     environment: merge-approval
     steps:
       - name: PR'ı merge et
