@@ -1,7 +1,7 @@
 """Notes API — agent'ların üzerinde çalıştığı örnek uygulama."""
 
 from fastapi import FastAPI, HTTPException, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, model_validator
 
 app = FastAPI(title="Notes API")
 
@@ -13,6 +13,22 @@ class NoteIn(BaseModel):
 
 class Note(NoteIn):
     id: int
+
+
+class NoteUpdate(BaseModel):
+    """PATCH gövdesi — yalnızca gönderilen alanlar güncellenir."""
+
+    title: str | None = None
+    body: str | None = None
+
+    @model_validator(mode="after")
+    def _require_at_least_one_field(self) -> "NoteUpdate":
+        provided = {name: getattr(self, name) for name in self.model_fields_set}
+        if not provided:
+            raise ValueError("en az bir alan gönderilmeli: title veya body")
+        if any(value is None for value in provided.values()):
+            raise ValueError("gönderilen alanlar null olamaz")
+        return self
 
 
 _notes: dict[int, Note] = {}
@@ -56,6 +72,17 @@ def get_note(note_id: int) -> Note:
     if note_id not in _notes:
         raise HTTPException(status_code=404, detail="note not found")
     return _notes[note_id]
+
+
+@app.patch("/notes/{note_id}")
+def update_note(note_id: int, data: NoteUpdate) -> Note:
+    if note_id not in _notes:
+        raise HTTPException(status_code=404, detail="note not found")
+    updated = _notes[note_id].model_copy(
+        update=data.model_dump(exclude_unset=True)
+    )
+    _notes[note_id] = updated
+    return updated
 
 
 @app.delete("/notes/{note_id}", status_code=204)
