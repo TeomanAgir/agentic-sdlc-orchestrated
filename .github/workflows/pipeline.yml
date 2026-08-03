@@ -209,7 +209,25 @@ jobs:
           # PAT ile merge: main'e giden push, main CI'ını tetikleyebilsin
           GH_TOKEN: ${{ secrets.AGENT_GITHUB_PAT || github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh pr merge "${{ needs.implement.outputs.pr }}" --squash --delete-branch
+          PR: ${{ needs.implement.outputs.pr }}
+        # Strict status check kuralı: pipeline koşarken main ilerlediyse PR
+        # branch'i geride kalır ve düz merge reddedilir. Önce güncelle,
+        # auto-merge'e bırak, merge gerçekleşene kadar bekle.
+        run: |
+          state=$(gh pr view "$PR" --json mergeStateStatus --jq .mergeStateStatus)
+          if [ "$state" = "BEHIND" ]; then
+            gh api -X PUT "repos/${GH_REPO}/pulls/${PR}/update-branch" >/dev/null
+          fi
+          gh pr merge "$PR" --squash --delete-branch --auto
+          for i in $(seq 1 40); do
+            if [ "$(gh pr view "$PR" --json state --jq .state)" = "MERGED" ]; then
+              echo "PR #$PR merge edildi."
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "::error::Merge 10 dakikada tamamlanmadı — PR #$PR durumunu elle kontrol edin"
+          exit 1
 
   triage:
     needs: [plan, approve_plan, implement, review]
